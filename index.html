@@ -26,6 +26,9 @@
             -webkit-appearance: none;
             margin: 0;
         }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
     </style>
 </head>
 <body class="bg-[#f8fafc]">
@@ -75,6 +78,7 @@
             const [salesData, setSalesData] = useState([]);
             const [operationalCost, setOperationalCost] = useState(1200000);
             const [targetTicket, setTargetTicket] = useState(6500);
+            const [targetMonthlySales, setTargetMonthlySales] = useState(2500000);
             const [lowMarginThreshold, setLowMarginThreshold] = useState(20);
             const [activeTab, setActiveTab] = useState('operativo');
 
@@ -152,6 +156,9 @@
                 const totalPedidos = salesData.reduce((acc, curr) => acc + curr.pedidos, 0);
                 const currentTicket = totalPedidos > 0 ? totalBruto / totalPedidos : 0;
                 
+                const metaVentaSemanal = targetMonthlySales / 4;
+                const metaGastoSemanal = operationalCost / 4;
+
                 const lowMarginProducts = salesData
                     .filter(item => item.margenPorcentaje < lowMarginThreshold)
                     .sort((a, b) => a.margenPorcentaje - b.margenPorcentaje);
@@ -159,12 +166,14 @@
                 return {
                     totalBruto, totalNeto, totalMargen, totalPedidos, currentTicket,
                     ticketProgress: targetTicket > 0 ? (currentTicket / targetTicket) * 100 : 0,
-                    metaSemanalGasto: operationalCost / 4,
-                    proyeccionMensual: totalMargen * 4,
+                    metaSemanalGasto: metaGastoSemanal,
+                    metaSemanalVenta: metaVentaSemanal,
+                    proyeccionMensualMargen: totalMargen * 4,
+                    proyeccionMensualVenta: totalBruto * 4,
                     equilibrioVentaNeta: (totalMargen > 0 && totalNeto > 0) ? operationalCost / (totalMargen / totalNeto) : 0,
                     lowMarginProducts
                 };
-            }, [salesData, operationalCost, targetTicket, lowMarginThreshold]);
+            }, [salesData, operationalCost, targetTicket, targetMonthlySales, lowMarginThreshold]);
 
             const formatCurrency = (val) => 
                 new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP' }).format(Math.round(val || 0));
@@ -185,9 +194,9 @@
                         </div>
                         
                         <div className="flex flex-wrap items-center gap-3">
+                            <InputBox label="Venta Meta Mes" value={targetMonthlySales} onChange={setTargetMonthlySales} icon="Target" />
                             <InputBox label="Costo Mensual" value={operationalCost} onChange={setOperationalCost} icon="Calculator" />
-                            <InputBox label="Ticket Meta" value={targetTicket} onChange={setTargetTicket} icon="Target" />
-                            <InputBox label="% Margen Crítico" value={lowMarginThreshold} onChange={setLowMarginThreshold} icon="AlertTriangle" />
+                            <InputBox label="Ticket Meta" value={targetTicket} onChange={setTargetTicket} icon="Award" />
                             <label className="flex items-center gap-3 bg-emerald-600 px-6 py-3 rounded-2xl text-white shadow-lg shadow-emerald-100 cursor-pointer hover:bg-emerald-700 transition-all active:scale-95 group">
                                 <Icon name="Upload" color="white" size={18} />
                                 <span className="text-sm font-black uppercase tracking-wider">Cargar CSV</span>
@@ -209,7 +218,7 @@
                                 <Icon name="Activity" color="#10b981" size={40} />
                              </div>
                              <h2 className="text-2xl font-black text-slate-800 mb-3 tracking-tight">Listo para analizar</h2>
-                             <p className="text-slate-500 font-medium">Sube tu archivo de Análisis de Punto de Venta para comenzar la auditoría de rentabilidad.</p>
+                             <p className="text-slate-500 font-medium">Sube tu archivo de Análisis de Punto de Venta para comenzar la auditoría de rentabilidad y objetivos.</p>
                         </div>
                     ) : (
                         <main className="space-y-8 fade-in">
@@ -221,68 +230,99 @@
                             {activeTab === 'operativo' ? (
                                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                                     <div className="space-y-6">
+                                        {/* GAUGE 1: PUNTO DE EQUILIBRIO (MARGEN) */}
                                         <GaugeCard 
-                                            title="Punto de Equilibrio S1" 
+                                            title="Equilibrio de Gastos S1" 
                                             percent={(metrics.totalMargen / metrics.metaSemanalGasto) * 100} 
                                             current={formatCurrency(metrics.totalMargen)} 
                                             target={formatCurrency(metrics.metaSemanalGasto)} 
+                                            label="Margen vs Gastos"
                                         />
-                                        
-                                        {/* NUEVA SECCION: PRODUCTOS CON MARGENES BAJOS */}
-                                        <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm">
-                                            <div className="flex items-center gap-2 mb-6">
-                                                <Icon name="AlertCircle" color="#f43f5e" size={18} />
-                                                <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Alertas de Rentabilidad</h3>
-                                            </div>
-                                            <div className="space-y-4 max-h-[300px] overflow-y-auto pr-2 custom-scrollbar">
-                                                {metrics.lowMarginProducts.length > 0 ? (
-                                                    metrics.lowMarginProducts.map((item, idx) => (
-                                                        <div key={idx} className="flex justify-between items-center p-3 bg-rose-50 border border-rose-100 rounded-xl group transition-all hover:bg-rose-100">
-                                                            <div className="flex flex-col truncate pr-2">
-                                                                <span className="text-[11px] font-bold text-slate-700 truncate">{item.nombre}</span>
-                                                                <span className="text-[9px] text-rose-500 font-bold uppercase">Rent: {item.margenPorcentaje.toFixed(1)}%</span>
-                                                            </div>
-                                                            <span className="text-[10px] font-black text-rose-600 whitespace-nowrap">{formatCurrency(item.margen)}</span>
-                                                        </div>
-                                                    ))
-                                                ) : (
-                                                    <div className="text-center py-4 bg-emerald-50 rounded-xl border border-emerald-100">
-                                                        <p className="text-[10px] font-black text-emerald-600 uppercase tracking-tighter">Sin items críticos</p>
-                                                    </div>
-                                                )}
-                                            </div>
-                                            <p className="mt-4 text-[9px] text-slate-400 font-bold italic">Items bajo el {lowMarginThreshold}% de margen</p>
-                                        </div>
+
+                                        {/* GAUGE 2: CUMPLIMIENTO DE VENTA (BRUTA) */}
+                                        <GaugeCard 
+                                            title="Cumplimiento de Venta S1" 
+                                            percent={(metrics.totalBruto / metrics.metaSemanalVenta) * 100} 
+                                            current={formatCurrency(metrics.totalBruto)} 
+                                            target={formatCurrency(metrics.metaSemanalVenta)} 
+                                            color="#3b82f6"
+                                            label="Venta vs Objetivo"
+                                        />
                                     </div>
 
                                     <div className="lg:col-span-2 space-y-6">
-                                        <div className="bg-emerald-900 text-white p-8 rounded-[2.5rem] shadow-xl relative overflow-hidden group">
-                                            <div className="absolute -right-8 -bottom-8 w-32 h-32 bg-emerald-800/50 rounded-full transition-transform group-hover:scale-125"></div>
-                                            <Icon name="Zap" color="#34d399" size={32} className="mb-4" />
-                                            <h3 className="text-xs font-black text-emerald-300 uppercase tracking-widest mb-2">Proyección Fin de Mes</h3>
-                                            <p className="text-4xl font-black mb-4">{formatCurrency(metrics.proyeccionMensual)}</p>
-                                            <p className="text-sm text-emerald-100">
-                                                Estimado basado en S1: <strong className="text-white text-lg ml-1">
-                                                {formatCurrency(metrics.proyeccionMensual - operationalCost)}
-                                                </strong> utilidad neta mensual esperada.
-                                            </p>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                            {/* PROYECCION DE MARGEN */}
+                                            <div className="bg-emerald-900 text-white p-8 rounded-[2.5rem] shadow-xl relative overflow-hidden group">
+                                                <div className="absolute -right-8 -bottom-8 w-32 h-32 bg-emerald-800/50 rounded-full transition-transform group-hover:scale-125"></div>
+                                                <Icon name="Zap" color="#34d399" size={24} className="mb-4" />
+                                                <h3 className="text-[10px] font-black text-emerald-300 uppercase tracking-widest mb-1">Margen Mensual Proyectado</h3>
+                                                <p className="text-3xl font-black mb-4">{formatCurrency(metrics.proyeccionMensualMargen)}</p>
+                                                <div className="flex justify-between items-center text-[10px] font-bold border-t border-emerald-800 pt-3">
+                                                    <span className="text-emerald-400 uppercase">Utilidad Estimada</span>
+                                                    <span className={metrics.proyeccionMensualMargen > operationalCost ? 'text-emerald-300' : 'text-rose-400'}>
+                                                        {formatCurrency(metrics.proyeccionMensualMargen - operationalCost)}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            {/* PROYECCION DE VENTA */}
+                                            <div className="bg-blue-900 text-white p-8 rounded-[2.5rem] shadow-xl relative overflow-hidden group">
+                                                <div className="absolute -right-8 -bottom-8 w-32 h-32 bg-blue-800/50 rounded-full transition-transform group-hover:scale-125"></div>
+                                                <Icon name="Target" color="#60a5fa" size={24} className="mb-4" />
+                                                <h3 className="text-[10px] font-black text-blue-300 uppercase tracking-widest mb-1">Venta Mensual Proyectada</h3>
+                                                <p className="text-3xl font-black mb-4">{formatCurrency(metrics.proyeccionMensualVenta)}</p>
+                                                <div className="flex justify-between items-center text-[10px] font-bold border-t border-blue-800 pt-3">
+                                                    <span className="text-blue-400 uppercase">vs Meta Mes</span>
+                                                    <span className={metrics.proyeccionMensualVenta > targetMonthlySales ? 'text-blue-300' : 'text-rose-400'}>
+                                                        {Math.round((metrics.proyeccionMensualVenta / targetMonthlySales) * 100)}% de la meta
+                                                    </span>
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                                             <MetricSmall title="Venta Bruta" value={formatCurrency(metrics.totalBruto)} icon="DollarSign" color="emerald" />
                                             <MetricSmall title="Margen S1" value={formatCurrency(metrics.totalMargen)} icon="TrendingUp" color="purple" />
                                             <MetricSmall title="Venta Neta" value={formatCurrency(metrics.totalNeto)} icon="Calculator" color="blue" />
-                                            <MetricSmall title="Transacciones" value={metrics.totalPedidos} icon="ShoppingCart" color="amber" />
+                                            <MetricSmall title="Ticket" value={formatCurrency(metrics.currentTicket)} icon="Award" color="amber" />
+                                        </div>
+
+                                        {/* ALERTAS DE RENTABILIDAD */}
+                                        <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm">
+                                            <div className="flex items-center gap-2 mb-6">
+                                                <Icon name="AlertCircle" color="#f43f5e" size={18} />
+                                                <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none">Alertas de Rentabilidad Crítica</h3>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                {metrics.lowMarginProducts.length > 0 ? (
+                                                    metrics.lowMarginProducts.slice(0, 6).map((item, idx) => (
+                                                        <div key={idx} className="flex justify-between items-center p-3 bg-rose-50 border border-rose-100 rounded-xl">
+                                                            <div className="flex flex-col truncate pr-2">
+                                                                <span className="text-[11px] font-bold text-slate-700 truncate">{item.nombre}</span>
+                                                                <span className="text-[9px] text-rose-500 font-black uppercase">Rent: {item.margenPorcentaje.toFixed(1)}%</span>
+                                                            </div>
+                                                            <span className="text-[10px] font-black text-rose-600">{formatCurrency(item.margen)}</span>
+                                                        </div>
+                                                    ))
+                                                ) : (
+                                                    <div className="col-span-2 text-center py-4 bg-emerald-50 rounded-xl border border-emerald-100 font-black text-[10px] text-emerald-600 uppercase">
+                                                        Salud financiera óptima
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
                             ) : (
-                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in slide-in-from-bottom-4 duration-500">
                                     <GaugeCard 
                                         title="Progreso Ticket Promedio" 
                                         percent={metrics.ticketProgress} 
                                         current={formatCurrency(metrics.currentTicket)} 
                                         target={formatCurrency(targetTicket)} 
                                         color="#3b82f6"
+                                        label="Ticket vs Meta"
                                     />
                                     <div className="lg:col-span-2 bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col justify-center">
                                         <h3 className="text-xl font-black text-slate-800 mb-8 tracking-tight">Eficiencia del Ticket Promedio</h3>
@@ -292,7 +332,7 @@
                                                 <p className="text-2xl font-black text-rose-600">
                                                     {metrics.currentTicket < targetTicket ? formatCurrency((targetTicket - metrics.currentTicket) * metrics.totalPedidos) : '$ 0'}
                                                 </p>
-                                                <p className="text-[10px] text-slate-400 mt-1 font-bold italic">Impacto por no alcanzar el objetivo</p>
+                                                <p className="text-[10px] text-slate-400 mt-1 font-bold italic">Impacto por brecha de ticket</p>
                                             </div>
                                             <div className="bg-slate-50 p-6 rounded-3xl border border-slate-100">
                                                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">Diferencia por cliente</p>
@@ -309,10 +349,12 @@
                             {/* Listado 100% Rentabilidad */}
                             <div className="bg-white rounded-[2.5rem] border border-slate-200 shadow-sm overflow-hidden mt-8">
                                 <div className="px-8 py-6 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center">
-                                    <h3 className="text-lg font-black text-slate-800 tracking-tight">Rentabilidad Detallada de Todos los Productos</h3>
-                                    <span className="text-[10px] font-black bg-emerald-600 text-white px-4 py-2 rounded-full tracking-widest uppercase">{salesData.length} Items Procesados</span>
+                                    <h3 className="text-lg font-black text-slate-800 tracking-tight">Análisis Detallado (100% Items)</h3>
+                                    <div className="flex gap-2">
+                                        <span className="text-[10px] font-black bg-emerald-600 text-white px-3 py-1.5 rounded-full uppercase tracking-widest">{salesData.length} Productos</span>
+                                    </div>
                                 </div>
-                                <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+                                <div className="overflow-x-auto max-h-[600px] overflow-y-auto custom-scrollbar">
                                     <table className="w-full text-left">
                                         <thead className="sticky-table-head shadow-sm">
                                             <tr className="text-slate-400 text-[10px] font-black uppercase tracking-[0.2em] border-b border-slate-100 bg-white">
@@ -327,7 +369,7 @@
                                                 <tr key={i} className="hover:bg-slate-50/80 transition-colors group">
                                                     <td className="px-8 py-4">
                                                         <p className="text-sm font-bold text-slate-700 group-hover:text-emerald-700 transition-colors">{item.nombre}</p>
-                                                        <p className="text-[10px] text-slate-400 font-black uppercase">Bruto: {formatCurrency(item.ventaBruta)}</p>
+                                                        <p className="text-[10px] text-slate-400 font-black uppercase tracking-tight">V. Bruta: {formatCurrency(item.ventaBruta)} | Cant: {item.cantidad}</p>
                                                     </td>
                                                     <td className="px-6 py-4 text-sm text-right text-slate-500 font-medium">{formatCurrency(item.ventaNeta)}</td>
                                                     <td className={`px-6 py-4 text-sm text-right font-black ${item.margen < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
@@ -356,7 +398,7 @@
                 <div className="flex flex-col">
                     <span className="text-[9px] font-black text-slate-400 uppercase leading-none mb-1 tracking-wider">{label}</span>
                     <input type="number" value={value} onChange={(e) => onChange(Number(e.target.value))} 
-                           className="bg-transparent font-black text-slate-700 w-24 text-sm focus:outline-none appearance-none border-none p-0" />
+                           className="bg-transparent font-black text-slate-700 w-24 text-sm focus:outline-none border-none p-0 appearance-none" />
                 </div>
             </div>
         );
@@ -368,33 +410,33 @@
             </button>
         );
 
-        const GaugeCard = ({ title, percent, current, target, color = "#10b981" }) => {
+        const GaugeCard = ({ title, percent, current, target, color = "#10b981", label }) => {
             const safePercent = isNaN(percent) ? 0 : percent;
             const data = [{ v: Math.min(safePercent, 100), f: color }, { v: Math.max(0, 100 - safePercent), f: '#f1f5f9' }];
             return (
                 <div className="bg-white p-8 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col items-center">
                     <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest self-start mb-6">{title}</h3>
-                    <div className="w-full h-48 relative flex items-center justify-center">
+                    <div className="w-full h-40 relative flex items-center justify-center">
                         <ResponsiveContainer width="100%" height="100%">
                             <PieChart>
                                 <Pie data={data} cx="50%" cy="100%" startAngle={180} endAngle={0} 
-                                     innerRadius="80%" outerRadius="105%" paddingAngle={0} dataKey="v" animationDuration={800}>
+                                     innerRadius="75%" outerRadius="100%" paddingAngle={0} dataKey="v" animationDuration={800}>
                                     {data.map((e, i) => <PieCell key={i} fill={e.f} stroke="none" />)}
                                 </Pie>
                             </PieChart>
                         </ResponsiveContainer>
-                        <div className="absolute bottom-2 text-center">
-                            <span className="text-4xl font-black text-slate-800 tracking-tighter">{Math.round(safePercent)}%</span>
-                            <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Alcanzado</p>
+                        <div className="absolute bottom-1 text-center">
+                            <span className="text-3xl font-black text-slate-800 tracking-tighter">{Math.round(safePercent)}%</span>
+                            <p className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">{label || 'Meta'}</p>
                         </div>
                     </div>
-                    <div className="mt-8 w-full space-y-3">
+                    <div className="mt-8 w-full space-y-2.5">
                         <div className="flex justify-between text-[11px] font-bold">
                             <span className="text-slate-400 uppercase tracking-wider">S1 Actual:</span> 
                             <span className="text-slate-700">{current}</span>
                         </div>
-                        <div className="flex justify-between text-[11px] font-bold border-t border-slate-100 pt-3">
-                            <span className="text-slate-400 uppercase tracking-wider">Objetivo Gasto:</span> 
+                        <div className="flex justify-between text-[11px] font-bold border-t border-slate-100 pt-2.5">
+                            <span className="text-slate-400 uppercase tracking-wider">Meta Semanal:</span> 
                             <span className="text-slate-900">{target}</span>
                         </div>
                     </div>
@@ -403,10 +445,10 @@
         };
 
         const MetricSmall = ({ title, value, icon, color }) => (
-            <div className="bg-white p-6 rounded-[2.5rem] border border-slate-200 shadow-sm flex flex-col justify-center hover:shadow-md transition-shadow group">
-                <Icon name={icon} className={`mb-3 text-${color}-600 group-hover:scale-110 transition-transform`} size={22} />
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{title}</p>
-                <h4 className="text-2xl font-black text-slate-800 leading-none">{value}</h4>
+            <div className="bg-white p-5 rounded-[2rem] border border-slate-200 shadow-sm flex flex-col justify-center hover:shadow-md transition-all group">
+                <Icon name={icon} className={`mb-2.5 text-${color}-600 group-hover:scale-110 transition-transform`} size={20} />
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5 leading-none">{title}</p>
+                <h4 className="text-lg font-black text-slate-800 leading-tight">{value}</h4>
             </div>
         );
 
